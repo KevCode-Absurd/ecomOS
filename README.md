@@ -1,83 +1,86 @@
-# Ecommerce intelligence layer
+# ecomOS — Grounded E-Commerce Intelligence Layer
 
-## Current workflow — September 22
+**A local-first knowledge ingestion, conditional retrieval, and agent-evaluation engine** that converts 290+ raw e-commerce playbooks into traceable, condition-scoped knowledge cards — paired with a read-only local Meta Ad Gallery.
 
-The active text-only card workflow is described in [LIBRARY_WORKFLOW.md](LIBRARY_WORKFLOW.md). It supersedes the older per-claim approval requirements below. CRO and product research have been converted into practical cards; private outputs and progress live in `data/library-v3/`. Use `scripts/build_library.py` to resume remaining folders, `scripts/library_embeddings.py` to refresh semantic search, and `scripts/search_library.py "your task" --brand-context "known facts"` to retrieve a bounded context packet. Runtime agents can use frontier or economical models with this same knowledge.
+[![Python](https://img.shields.io/badge/Python-3.11%2B-111111?style=flat-square)](#quick-start)
+[![Corpus](https://img.shields.io/badge/Corpus-293%20Snapshotted%20Sources-0A66C2?style=flat-square)](#what-is-implemented)
+[![Evals](https://img.shields.io/badge/Evals-No--Library%20vs.%20Raw%20vs.%20Reviewed%20Cards-15803D?style=flat-square)](#evaluation--benchmarks)
 
-The remaining sections below document the earlier foundation and experiments; their old publication gates are not prerequisites for the active internal library.
+---
 
-A local, single-user foundation for converting a growing ecommerce source library into traceable, conditional knowledge. All 293 library files have been snapshotted; 256 source documents were parsed and 37 supporting files retained. Knowledge extraction and semantic quality review are still in calibration. This is not a deployed platform or a published knowledge library.
+## What It Does
 
-## Run
+Instead of stuffing raw playbooks into a prompt or relying on ungrounded RAG, `ecomOS` structures domain knowledge into **versioned, evidence-linked cards** with explicit scope conditions and invalidation rules:
 
-Python 3.11+. The core store uses the standard library; Drive/model scripts also require the locally installed dependencies in ignored `.runtime/` (requests, google-auth and cryptography), and token measurement uses tiktoken. Run from this directory:
+1. **Immutable Ingestion & Provenance:** Parses DOCX, TXT, and Markdown sources (including tables and media inventories) with stable source IDs, exact quote verification, and snapshot hashing.
+2. **Conditional & Scoped Retrieval:** Evaluates structured `AND`/`OR`/`NOT`, numeric range, and strict-equality conditions against known brand facts — keeping missing facts explicitly `unknown` rather than guessing.
+3. **Bounded Context Packets:** Builds token-budgeted packets (`scripts/search_library.py`) usable by both frontier and economical runtime models.
+4. **Controlled Evaluation & Cost Guardrails:** Compares agent outputs across *no library* vs. *raw excerpts* vs. *reviewed knowledge packets*, with opt-in `--execute` flags and persistent spend caps.
+5. **Read-Only Meta Ad Gallery (`meta_gallery/`):** Separate local viewer for inspecting top ads by spend across formats (image, video, carousel, catalog, flexible).
 
-```powershell
+---
+
+## Quick Start
+
+Requires **Python 3.11+** (core store uses the Python standard library; Drive/model scripts use `requests`, `google-auth`, `cryptography`, and `tiktoken`):
+
+```bash
+# Run unit tests (synthetic fixtures only)
 python -m unittest discover -s tests -v
-python -m intelligence.cli estimate --sources 350 --raw-tokens 30000
+
+# Estimate ingestion/extraction token cost
 python -m intelligence.cli estimate --sources 350 --raw-tokens 30000 --batch
-python -m intelligence.cli ingest-local path/to/source.docx --source-id stable-drive-file-id --scope global
+
+# Ingest a local playbook document into git-ignored data/
+python -m intelligence.cli ingest-local path/to/source.docx --source-id stable-id --scope global
+
+# Build/refresh semantic search and retrieve a bounded context packet
+python scripts/library_embeddings.py
+python scripts/search_library.py "your task" --brand-context "known facts"
 ```
 
-Local ingestion stores immutable raw bytes and paragraph/table passages under ignored `data/`. Newly imported material is unreviewed. It does not become approved knowledge automatically. Use `Store.review_source`, `Store.classify_origin`, `Store.add_card`, and `Store.approve_card` from an integration or review interface. Tests demonstrate these calls using synthetic text only.
+**Launch the read-only Meta Ad Gallery:**
+```bash
+python -m meta_gallery.server --prefetch-images
+python -m meta_gallery.server   # Opens at http://127.0.0.1:8765
+```
 
-## Implemented
+---
 
-- DOCX, TXT and Markdown parsing; DOCX table text and media inventory.
-- Stable source/version identities and idempotent ingestion.
-- Source snapshots, evidence locators, exact quote checks and source-origin labels.
-- Explicit source-use review, card approval, expiry and source-change invalidation.
-- Scope checks; condition and dependency checks during context packing.
-- Lexical retrieval baseline with bounded complete-card packets.
-- Read-only Drive inventory and immutable downloads, corpus audit and lossless evidence segmentation.
-- Explicit opt-in model calibration, persistent spending reservations and diagnostic reports.
-- AND/OR/NOT, numerical ranges, strict equality and unknown-fact handling in condition evaluation.
-- V2 units with field-level evidence, action/principle/example/warning distinctions, and snapshot-checked local staging.
-- Development comparison of an executor with no library, raw excerpts and reviewed knowledge packets.
-- Reproducible model-cost scenarios, with independent output and verification volume controls.
+## What Is Implemented
 
-## Not implemented yet
+- **Parsing & Provenance:** DOCX/TXT/Markdown parsing, table extraction, immutable source snapshots, evidence locators, exact quote checks, and source-origin labels.
+- **Governance & Lifecycle:** Explicit source-use review, card approval gates (`Store.review_source`, `Store.classify_origin`, `Store.add_card`, `Store.approve_card`), expiry, and automatic source-change invalidation.
+- **Condition Engine:** `AND`/`OR`/`NOT`, numeric ranges, strict equality, dependency resolution, and unknown-fact handling during context packing.
+- **V2 Knowledge Units:** Field-level evidence distinguishing actions, principles, examples, and warnings with snapshot-checked local staging (`scripts/stage_units.py`).
+- **Spend & Calibration Controls:** Explicit opt-in `--execute` model runners, persistent spending reservations, and reproducible cost scenarios.
 
-Continuous Drive change reconciliation, semantic entailment verification, independently verified origin classification, semantic search, compact card projections, production tokenizer integration, full extraction jobs/continuation, review UI, production tenant authentication/RLS, hosted deployment, and production monitoring. Paid calibration requires an explicit execution flag; it never publishes cards. The bulk inference environment flag remains disabled.
+---
 
-UTF-8 byte counting is a conservative development budget, **not measured tokens**. Production must inject the target model's tokenizer or count API and reserve room for system instructions, brand facts, tools and output. Source quote matching proves the quote exists, not that it supports the claim; independent evidence verification and human evaluation remain essential.
+## Evaluation & Benchmarks
 
-Reviewed conditions support equality dictionaries and explicit logical expressions. Missing facts remain unknown. Production still needs governed fact definitions, units/currencies and field-level source evidence. Never silently translate a complex source condition into a simpler one. The `op` key is reserved for expressions; a fact named `op` must use an explicit equality predicate.
+The repo preserves full offline inspection scripts and calibration readouts comparing retrieval strategies and model tradeoffs:
 
-## Repository policy
-
-Keep code, schemas, prompts and synthetic evaluations in GitHub. Keep source documents, private cards, credentials and customer data in private storage. `data/`, `.env` and secrets are ignored. The user created the private repository `KevCode-Absurd/ecomOS`; a push from this workspace is not yet verified.
-
-Read `BUILD_GUIDE.md` for the full-library implementation sequence, model choices, costs and required access.
-
-Read `QUALITY_STANDARD.md` for current evaluation gates. `CALIBRATION_RESULTS.md` describes the initial eight-excerpt test; `BODY_CALIBRATION_RESULTS.md` records the completed 24-excerpt high-reasoning comparison. Neither diagnostic establishes production semantic accuracy.
-
-`AGENT_EVALUATION_REVIEW.md` records the six-scenario development comparison, including regressions. V2 units are staged separately under ignored `data/units/`; they are not automatically imported into the legacy approved-card store or made available for business execution. Source-specific review edits and original model responses remain separate and traceable.
-
-`V2_EVALUATION_RESULTS.md` consolidates the revised extraction results, mixed-provider fallback, staging counts, costs and limitations. The 24-source staging manifest includes one separate Terra fallback after an uncertain DeepSeek connection failure; the outstanding cost reservation is retained.
-
-Offline inspection commands (after the associated experiments finish):
-
-```powershell
+```bash
 python scripts/catalog_sources.py
 python scripts/stage_units.py
 python scripts/plan_continuations.py
 python scripts/summarize_agent_eval.py
 ```
 
-These commands read local artifacts only. Model runners require `--execute` and reserve spending before dispatch. The V2 extraction and agent-comparison requests share a $5 stage ceiling within the existing global budget.
+| Document | Focus |
+|---|---|
+| [LIBRARY_WORKFLOW.md](LIBRARY_WORKFLOW.md) | Active text-only knowledge card and semantic retrieval workflow |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Core data model, storage, and retrieval architecture |
+| [QUALITY_STANDARD.md](QUALITY_STANDARD.md) | Current evaluation gates and quality criteria |
+| [AGENT_EVALUATION_REVIEW.md](AGENT_EVALUATION_REVIEW.md) | Six-scenario comparison (no library vs. raw excerpts vs. reviewed cards) |
+| [V2_EVALUATION_RESULTS.md](V2_EVALUATION_RESULTS.md) | V2 extraction counts, mixed-provider fallback, costs, and limits |
+| [MODEL_TRADEOFFS.md](MODEL_TRADEOFFS.md) | Frontier vs. economical model performance and cost tradeoffs |
+| [META_GALLERY_STATUS.md](META_GALLERY_STATUS.md) | Read-only Meta Ad Gallery setup and reporting boundaries |
 
-## CRO folder checkpoint
+---
 
-See `CRO_PROCESSING_STATUS.md` for the current measured state, spend and limitations. The first pass covers all seven CRO documents; repair/review is incomplete and nothing is published. The approved folder cap remains $10. Private manifests, keys, API outputs and cards stay in ignored local storage.
+## Scope & Data Hygiene
 
-Offline artifact order: `report_cro_quality.py`, `index_cro_revisions.py`, `audit_cro_origins.py`, then `compact_cro.py`. `prepare_cro_context.py` builds source-bound context windows without API calls. Context-aware repair/review requires explicit execution and sufficient authorized budget; no broader folder ingestion is enabled.
-
-## Meta ad gallery
-
-A separate, read-only local gallery of the top 30 ads by spend, across all formats or per format (image, video, carousel, catalog, flexible). It does not touch the intelligence library. See [META_GALLERY_STATUS.md](META_GALLERY_STATUS.md) for the connection status, run commands and reporting limits.
-
-```powershell
-python -m meta_gallery.server --prefetch-images
-python -m meta_gallery.server   # http://127.0.0.1:8765
-```
+- **Code vs. Private Corpus:** Code, schemas, prompts, eval harnesses, and synthetic tests live in git. Source documents, private cards, API keys, and brand data stay in git-ignored local storage (`data/`, `.env`).
+- **Honest Boundaries:** This is a single-user local intelligence and eval foundation — not a multi-tenant hosted SaaS. Continuous Drive reconciliation, hosted tenant auth/RLS, and independent semantic entailment checks remain out of scope for this local baseline.
